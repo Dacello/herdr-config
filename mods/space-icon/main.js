@@ -8,6 +8,14 @@ import { props, closeOverlay, theme, shared, setShared, exec } from "herdr";
 
 const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*|[\u2660\u2663\u2665\u2666]\uFE0F?/gu;
 
+// Herdr's PATH lacks version managers' bins, so find claude (and the node beside it) directly.
+const FIND_CLAUDE = `
+for d in /usr/local/bin /opt/homebrew/bin "$HOME"/.asdf/installs/nodejs/*/bin "$HOME"/.local/bin; do
+  [ -x "$d/claude" ] && C="$d"
+done
+[ -n "$C" ] || { echo "claude not found" >&2; exit 127; }
+PATH="$C:$PATH" exec claude -p --model haiku "$1" </dev/null`;
+
 export default class SpaceIcon extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -30,7 +38,7 @@ export default class SpaceIcon extends View {
       + "Reply with only the emoji, separated by single spaces, nothing else.";
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("claude", ["-p", "--model", "haiku", ask], { timeout: 60000 });
+        const r = await exec("/bin/sh", ["-c", FIND_CLAUDE, "sh", ask], { timeout: 60000 });
         const found = [...new Set(r.stdout.match(EMOJI) ?? [])];
         this.generated = found;
         if (!found.length) this.error = r.code === 0 ? "No emoji came back. Try another prompt." : (r.stderr.trim() || "claude failed");
