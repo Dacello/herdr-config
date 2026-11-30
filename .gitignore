@@ -9,3 +9,6 @@
 *.error
 /layouts/.state/
 
+!/backgrounds/
+!/fonts/
+
