@@ -64,6 +64,12 @@ const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
+// A stable pick from a pool for a space id, so each space keeps its icon.
+function pick(pool, id) {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return [...pool][(h >>> 0) % pool.length];
+}
 function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
 }
@@ -366,6 +372,7 @@ export default class Spaces extends View {
       return "Other";
     };
     const names = [...groups.map(g => g.name), "Other"];
+    this.pools = new Map(rows.map(r => [r.w.id, groups.find(g => g.name === groupOf(r.w))?.icons]));
     this.activeAt = -1;
     let before = 0;
     return names.flatMap((name) => {
@@ -506,6 +513,16 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
+  // The name's leading emoji, else a pick from the space's group pool (or props.icons), else its initial.
+  avatar(w, fill, t) {
+    const own = EMOJI.exec(w.name)?.[0];
+    const pool = this.pools?.get(w.id) ?? props()?.icons;
+    const icon = own ?? (pool?.length ? pick(pool, w.id) : null);
+    const box = h_flex().size(18).flex_none().rounded(5).items_center().justify_center();
+    if (icon) return box.bg(t.raised).border_1().border_color(fill).text_size(11).child(icon);
+    return box.bg(fill).text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
+  }
+
   row({ w, i, g, tree }, t) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -557,7 +574,7 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
+          .when(!tree, el => el.child(this.avatar(w, fill, t)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
