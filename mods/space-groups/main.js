@@ -2,10 +2,12 @@
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
+// Changed from Herdr's spaces mod: folder groups and generated icons, all in groups.js.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { config, classify, assignIcons, pruneIcons, groupedRows, avatar } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -64,12 +66,6 @@ const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-// A stable pick from a pool for a space id, so each space keeps its icon.
-function pick(pool, id) {
-  let h = 2166136261;
-  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return [...pool][(h >>> 0) % pool.length];
-}
 function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
 }
@@ -356,66 +352,6 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
-  // The rows under a foldable header per group from the layout's props.groups:
-  // [{ name, match: [substrings of the space's folder or name] }]; the rest go under "Other".
-  byGroup(rows, groups, draw, t) {
-    if (!this.groupFolded) {
-      try { this.groupFolded = new Set(JSON.parse(localStorage.getItem("groups.folded") ?? "[]")); } catch { this.groupFolded = new Set(); }
-    }
-    const ps = panes();
-    const groupOf = (w) => {
-      // The live folder decides first, then where the space was made, then its name.
-      for (const h of [place(w, ps) ?? "", w.folder ?? "", w.name ?? ""]) {
-        const g = groups.find(g => (g.match ?? []).some(m => h.includes(m)));
-        if (g) return g.name;
-      }
-      return "Other";
-    };
-    const names = [...groups.map(g => g.name), "Other"];
-    // Icons per space: a chosen one, else the name's emoji, else a pick from its group's pool
-    // that no other space in the group already shows.
-    const chosen = shared("space.icons") ?? {};
-    this.icons = new Map();
-    for (const name of names) {
-      const mine = rows.filter(r => groupOf(r.w) === name).map(r => r.w);
-      const pool = [...(groups.find(g => g.name === name)?.icons ?? props()?.icons ?? [])];
-      const own = (w) => chosen[w.id] ?? EMOJI.exec(w.name)?.[0];
-      const used = new Set(mine.map(own).filter(Boolean));
-      for (const w of mine) {
-        if (own(w)) { this.icons.set(w.id, own(w)); continue; }
-        if (!pool.length) continue;
-        let at = pool.indexOf(pick(pool, w.id));
-        for (let n = 0; n < pool.length && used.has(pool[at]); n++) at = (at + 1) % pool.length;
-        used.add(pool[at]);
-        this.icons.set(w.id, pool[at]);
-      }
-    }
-    this.activeAt = -1;
-    let before = 0;
-    return names.flatMap((name) => {
-      const mine = rows.filter(r => groupOf(r.w) === name);
-      if (!mine.length) return [];
-      const folded = this.groupFolded.has(name);
-      const color = groups.find(g => g.name === name)?.color ?? t.dim;
-      const head = h_flex().id(`group-${name}`).h(26).mt(before ? 6 : 0).flex_none().px(8).gap(7).items_center()
-        .text_size(11).text_color(t.muted).cursor_pointer().rounded(6).hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => {
-          folded ? this.groupFolded.delete(name) : this.groupFolded.add(name);
-          localStorage.setItem("groups.folded", JSON.stringify([...this.groupFolded]));
-          cx.notify();
-        })
-        .child(div().size(7).rounded(4).flex_none().bg(color))
-        .child(div().flex_1().truncate().child(name.toUpperCase()))
-        .child(div().flex_none().text_color(t.dim).child(String(mine.length)))
-        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none());
-      const items = [head, ...(folded ? [] : mine.map(draw))];
-      const first = folded ? -1 : mine.findIndex(r => r.w.active);
-      if (first >= 0) this.activeAt = before + 1 + first;
-      before += items.length;
-      return items;
-    });
-  }
-
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
@@ -433,8 +369,11 @@ export default class Spaces extends View {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      const groups = props()?.groups;
-      if (groups?.length && !collapsed) return this.byGroup(rows, groups, draw, t);
+      if (this.groups.groups.length && !collapsed) {
+        const { items, activeAt } = groupedRows(rows, this.groupOf, this.groups, draw, t);
+        this.activeAt = activeAt;
+        return items;
+      }
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
@@ -530,22 +469,6 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  // The name's leading emoji, else a pick from the space's group pool (or props.icons), else its initial.
-  // Click it to choose another.
-  avatar(w, fill, t) {
-    const pool = props()?.icons ?? [];
-    const icon = this.icons?.get(w.id) ?? (shared("space.icons") ?? {})[w.id] ?? EMOJI.exec(w.name)?.[0] ?? (pool.length ? pick(pool, w.id) : null);
-    const pools = [...(props()?.groups ?? []), { name: "Other", icons: pool }].filter(g => g.icons?.length);
-    const box = h_flex().id(`avatar-${w.id}`).size(18).flex_none().rounded(5).items_center().justify_center()
-      .cursor_pointer().hover(s => s.opacity(0.8))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 460, props: { space: w.id, name: w.name, pools } });
-      });
-    if (icon) return box.bg(t.raised).border_1().border_color(fill).text_size(11).child(icon);
-    return box.bg(fill).text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
-  }
-
   row({ w, i, g, tree }, t) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -597,7 +520,7 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(this.avatar(w, fill, t)))
+          .when(!tree, el => el.child(avatar(w, this.icons.get(w.id), spaceAvatar(w.name), fill, t, this.groups)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
@@ -634,6 +557,11 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
+    this.groups = config();
+    const ps = panes();
+    this.groupOf = classify(sp, this.groups, (s) => place(s, ps));
+    this.icons = assignIcons(sp, this.groupOf, this.groups, (name) => EMOJI.exec(name)?.[0]);
+    pruneIcons(ids);
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;

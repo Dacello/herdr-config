@@ -14,7 +14,7 @@ for d in /usr/local/bin /opt/homebrew/bin "$HOME"/.asdf/installs/nodejs/*/bin "$
   [ -x "$d/claude" ] && C="$d"
 done
 [ -n "$C" ] || { echo "claude not found" >&2; exit 127; }
-PATH="$C:$PATH" exec claude -p --model haiku "$1" </dev/null`;
+PATH="$C:$PATH" exec claude -p --model haiku --tools "" --no-session-persistence "$1" </dev/null`;
 
 export default class SpaceIcon extends View {
   init(_props, cx) {
