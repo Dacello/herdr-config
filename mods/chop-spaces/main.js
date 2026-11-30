@@ -372,7 +372,24 @@ export default class Spaces extends View {
       return "Other";
     };
     const names = [...groups.map(g => g.name), "Other"];
-    this.pools = new Map(rows.map(r => [r.w.id, groups.find(g => g.name === groupOf(r.w))?.icons]));
+    // Icons per space: a chosen one, else the name's emoji, else a pick from its group's pool
+    // that no other space in the group already shows.
+    const chosen = shared("space.icons") ?? {};
+    this.icons = new Map();
+    for (const name of names) {
+      const mine = rows.filter(r => groupOf(r.w) === name).map(r => r.w);
+      const pool = [...(groups.find(g => g.name === name)?.icons ?? props()?.icons ?? [])];
+      const own = (w) => chosen[w.id] ?? EMOJI.exec(w.name)?.[0];
+      const used = new Set(mine.map(own).filter(Boolean));
+      for (const w of mine) {
+        if (own(w)) { this.icons.set(w.id, own(w)); continue; }
+        if (!pool.length) continue;
+        let at = pool.indexOf(pick(pool, w.id));
+        for (let n = 0; n < pool.length && used.has(pool[at]); n++) at = (at + 1) % pool.length;
+        used.add(pool[at]);
+        this.icons.set(w.id, pool[at]);
+      }
+    }
     this.activeAt = -1;
     let before = 0;
     return names.flatMap((name) => {
@@ -514,11 +531,17 @@ export default class Spaces extends View {
   }
 
   // The name's leading emoji, else a pick from the space's group pool (or props.icons), else its initial.
+  // Click it to choose another.
   avatar(w, fill, t) {
-    const own = EMOJI.exec(w.name)?.[0];
-    const pool = this.pools?.get(w.id) ?? props()?.icons;
-    const icon = own ?? (pool?.length ? pick(pool, w.id) : null);
-    const box = h_flex().size(18).flex_none().rounded(5).items_center().justify_center();
+    const pool = props()?.icons ?? [];
+    const icon = this.icons?.get(w.id) ?? (shared("space.icons") ?? {})[w.id] ?? EMOJI.exec(w.name)?.[0] ?? (pool.length ? pick(pool, w.id) : null);
+    const pools = [...(props()?.groups ?? []), { name: "Other", icons: pool }].filter(g => g.icons?.length);
+    const box = h_flex().id(`avatar-${w.id}`).size(18).flex_none().rounded(5).items_center().justify_center()
+      .cursor_pointer().hover(s => s.opacity(0.8))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 380, props: { space: w.id, name: w.name, pools } });
+      });
     if (icon) return box.bg(t.raised).border_1().border_color(fill).text_size(11).child(icon);
     return box.bg(fill).text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
   }
