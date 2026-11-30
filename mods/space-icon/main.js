@@ -1,14 +1,45 @@
 // Picks a space's sidebar icon. Opened as a popup with props
 // { space, name, pools: [{ name, icons }] }; the choice goes to shared("space.icons").
+// Typing a prompt and pressing Enter asks Claude (claude -p) for matching emoji.
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, theme, shared, setShared } from "herdr";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { props, closeOverlay, theme, shared, setShared, exec } from "herdr";
+
+const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*|[\u2660\u2663\u2665\u2666]\uFE0F?/gu;
 
 export default class SpaceIcon extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
-    this.handle.focus();
+    this.input = InputState.new({ placeholder: "Describe it, e.g. sneaky shark at a poker table" });
+    this.input.on("change", (_e, cx) => cx.notify());
+    this.input.on("submit", (_e, cx) => this.generate(cx));
+    this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
+    this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
+    this.input.focus();
+    this.generated = [];
+  }
+
+  generate(cx) {
+    const prompt = this.input.value().trim();
+    if (!prompt || this.busy) return;
+    this.busy = true;
+    this.error = null;
+    cx.notify();
+    const ask = `Suggest 12 distinct emoji that fit this description of a workspace icon: "${prompt}". `
+      + "Reply with only the emoji, separated by single spaces, nothing else.";
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("claude", ["-p", "--model", "haiku", ask], { timeout: 60000 });
+        const found = [...new Set(r.stdout.match(EMOJI) ?? [])];
+        this.generated = found;
+        if (!found.length) this.error = r.code === 0 ? "No emoji came back. Try another prompt." : (r.stderr.trim() || "claude failed");
+      } catch (e) {
+        this.error = String(e?.message ?? e);
+      }
+      this.busy = false;
+      cx.notify();
+    });
   }
 
   set(icon) {
@@ -43,6 +74,13 @@ export default class SpaceIcon extends View {
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().truncate().text_size(13).font_semibold().text_color(t.foreground).child(p.name ?? "Space icon"))
         .child(div().text_size(11).text_color(t.dim).child("Esc")))
+      .child(Input.new(this.input).h(32).px(10).rounded(7).border_1().border_color(this.inputFocused ? t.accent : t.input)
+        .bg(t.background).text_size(12.5).text_color(t.foreground))
+      .when(this.busy, (el) => el.child(div().text_size(11.5).text_color(t.muted).child("Asking Claude…")))
+      .when(Boolean(this.error), (el) => el.child(div().text_size(11.5).text_color(t.blocked).child(this.error)))
+      .when(this.generated.length > 0, (el) => el.child(v_flex().gap(4)
+        .child(div().text_size(10.5).text_color(t.dim).child("GENERATED"))
+        .child(h_flex().flex_wrap().gap(2).children(this.generated.map((icon, i) => cell(icon, `gen-${i}`))))))
       .child(h_flex().gap(6)
         .child(action("random", "🎲 Random", () => all.length && this.set(all[Math.floor(Math.random() * all.length)])))
         .child(action("auto", "Auto", () => this.set(null))))

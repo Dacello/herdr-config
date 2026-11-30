@@ -540,7 +540,7 @@ export default class Spaces extends View {
       .cursor_pointer().hover(s => s.opacity(0.8))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 380, props: { space: w.id, name: w.name, pools } });
+        openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 460, props: { space: w.id, name: w.name, pools } });
       });
     if (icon) return box.bg(t.raised).border_1().border_color(fill).text_size(11).child(icon);
     return box.bg(fill).text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
