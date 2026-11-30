@@ -1,0 +1,11 @@
+# Track only hand-edited config; everything else is app state or shipped files.
+/*
+!/.gitignore
+!/README.md
+!/settings.json
+!/keys.json
+!/themes/
+!/layouts/
+*.error
+/layouts/.state/
+
