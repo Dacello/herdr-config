@@ -29,7 +29,25 @@
               "id": "spaces",
               "type": "block",
               "content": {
-                "mod": "spaces"
+                "mod": "chop-spaces",
+                "props": {
+                  "groups": [
+                    {
+                      "name": "Revelry AI",
+                      "match": [
+                        "/src/rev_ai_mono"
+                      ],
+                      "color": "#60a5fa"
+                    },
+                    {
+                      "name": "Chop",
+                      "match": [
+                        "/src/chop_mono"
+                      ],
+                      "color": "#34d399"
+                    }
+                  ]
+                }
               },
               "size": {
                 "weight": 1

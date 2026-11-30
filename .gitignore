@@ -12,3 +12,7 @@
 !/backgrounds/
 !/fonts/
 
+!/mods/
+/mods/*
+!/mods/chop-spaces/
+
