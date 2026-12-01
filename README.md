@@ -29,3 +29,8 @@ A space goes in the group picked for it in the icon popup, else the first group 
 
 Each row shows the space's agent status and how long it has held it, with the repo and branch on a line under the name. A terminal labeled `work.folder` (`hc label <t> work.folder=<path>`) puts its space in that checkout, for agents that work in another clone than they started in. `repo_names` (`[["^revelry_ai--alt--(\\d+)$", "alt-$1"]]`) shortens repo names, and spaces named with `stale_prefix` (default `stale · `) are dimmed and folded under their group's "Stale" line.
 
+Spaces with no `work.folder` label show their agent's terminal title on the second line instead, so cross-clone agents say what they're doing.
+
+## Needs you
+
+`mods/agent-inbox` replaces Herdr's agents list in the sidebar. It shows only blocked and done agents (plus pinned ones), the longest waiting first, since the spaces list already shows every agent's status.

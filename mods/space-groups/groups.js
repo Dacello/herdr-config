@@ -54,6 +54,15 @@ export function workFolder(panes) {
   return null;
 }
 
+// What a space's agent says it's doing (its terminal title, status glyph dropped), for
+// spaces with no work folder label. Null when it has no agent or no telling title.
+export function agentNote(panes) {
+  if (workFolder(panes)) return null;
+  const lead = panes.find((p) => p.program?.agent && p.title);
+  const title = (lead?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  return title && title !== lead.program?.name && title !== lead.terminal ? title : null;
+}
+
 export function repoAlias(name, cfg) {
   for (const [pattern, to] of cfg.repoNames) {
     try {

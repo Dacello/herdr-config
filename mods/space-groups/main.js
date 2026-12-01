@@ -8,7 +8,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, repoAlias, staleName, statusTail } from "./groups.js";
+import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, repoAlias, staleName, statusTail } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -30,7 +30,7 @@ function place(s, ps) {
   const mine = ps.filter((p) => tabs.has(p.tab));
   return workFolder(mine) || mine.find((p) => p.cwd)?.cwd || s.folder;
 }
-const rowHeight = ({ tree, g }) => (tree ? 28 : g ? 42 : 30);
+const rowHeight = ({ tree, two }) => (tree ? 28 : two ? 42 : 30);
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -476,7 +476,8 @@ export default class Spaces extends View {
   }
 
   row({ w, i, g, tree }, t) {
-    const below = Boolean(g) && !tree;
+    const note = tree ? null : this.notes.get(w.id);
+    const below = !tree && (Boolean(note) || Boolean(g));
     const on = w.active;
     const { stale, name } = staleName(w.name, this.groups);
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -487,7 +488,7 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree, g }))
+      .h(rowHeight({ tree, two: below }))
       .flex_none()
       .justify_center()
       .rounded(8)
@@ -534,8 +535,9 @@ export default class Spaces extends View {
           .child(g && !below ? this.gitTail(g, tree, name, t) : div().flex_1())
           .child(statusTail(w, t)),
       )
-      // The repo and branch get their own line under the name, so neither truncates the other.
-      .when(below, (el) => el.child(h_flex().pl(27).min_w(0).child(this.gitTail(g, tree, name, t, true))));
+      // Under the name: what its agent is doing, else the repo and branch.
+      .when(below, (el) => el.child(h_flex().pl(27).min_w(0)
+        .child(note ? div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(note) : this.gitTail(g, tree, name, t, true))));
   }
 
   compact({ w, i }, t) {
@@ -573,6 +575,10 @@ export default class Spaces extends View {
     readWork();
     const ps = panes();
     this.groupOf = classify(sp, this.groups, (s) => place(s, ps));
+    this.notes = new Map(sp.map((s) => {
+      const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+      return [s.id, agentNote(ps.filter((p) => tabs.has(p.tab)))];
+    }));
     this.icons = assignIcons(sp, this.groupOf, this.groups, (name) => EMOJI.exec(name)?.[0]);
     prunePicks(ids);
     const list = this.grouped(t, collapsed);
