@@ -7,7 +7,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, readTextFile, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
 import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, cloneLabel, cloneBadge, staleName, statusTail, sortButton, sortMenu } from "./groups.js";
 
 function find(node, id) {
@@ -80,6 +80,32 @@ export function glyph(status) {
 
 export function tone(t, status) {
   return t[status] ?? t.unknown;
+}
+
+// The Phoenix dev server's port in a checkout: the last Endpoint `http: [port: N]` in
+// config/dev.secret.exs (per-clone overrides), else in config/dev.exs. Null when neither has one.
+async function phoenixPort(top, on) {
+  for (const file of ["config/dev.secret.exs", "config/dev.exs"]) {
+    let text = null;
+    try { text = await readTextFile(`${top}/${file}`, { on }); } catch {}
+    if (!text) continue;
+    const ports = text.split(/^config\s/m)
+      .filter((block) => /Web\.Endpoint\b/.test(block))
+      .map((block) => block.match(/http:\s*\[[^\]]*?\bport:\s*(\d+)/)?.[1])
+      .filter(Boolean);
+    if (ports.length) return Number(ports[ports.length - 1]);
+  }
+  return null;
+}
+
+// ":4004", opening http://localhost:4004 in the browser. Local spaces only.
+function portChip(id, port, machine, t) {
+  return div().id(`port-${id}`).flex_none().px(5).h(16).rounded(4)
+    .text_size(10.5).text_color(t.dim).flex().items_center()
+    .when(!machine, (el) => el.cursor_pointer().hover((s) => s.text_color(t.accent).bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [`http://localhost:${port}`]); }))
+    .child(`:${port}`);
 }
 
 export default class Spaces extends View {
@@ -278,6 +304,7 @@ export default class Spaces extends View {
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      info.port = await phoenixPort(top, on);
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -537,6 +564,7 @@ export default class Spaces extends View {
           .when(!tree, el => el.child(avatar(w, this.icons.get(w.id), spaceAvatar(name), fill, t, this.groups)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(name))
           .child(g && !below ? this.gitTail(g, tree, name, t) : div().flex_1())
+          .when(Boolean(g?.port) && !tree, (el) => el.child(portChip(w.id, g.port, w.machine, t)))
           .when(Boolean(clone), (el) => el.child(cloneBadge(clone, groupColor, t)))
           .child(statusTail(w, t)),
       )
