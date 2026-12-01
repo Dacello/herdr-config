@@ -19,6 +19,7 @@
 
 !/mods/space-icon/
 !/mods/agent-inbox/
+!/mods/open-in-vscode/
 
 /themes/win98.json
 /layouts/win98.*

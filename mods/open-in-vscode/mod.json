@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "link_handlers": [
+    {
+      "kind": "file",
+      "pattern": "(?i)\\.(md|markdown|mdx|txt|json|jsonc|ya?ml|toml|ini|env|csv|log|exs?|heex|eex|leex|erl|hrl|js|mjs|cjs|jsx|ts|tsx|css|scss|html?|svg|xml|sh|bash|zsh|fish|py|rb|rs|go|java|kt|swift|c|h|cc|cpp|hpp|sql|lua|vue|svelte|graphql|gql|proto|tf|lock|conf|cfg|gitignore|dockerfile)$"
+    }
+  ]
+}
+

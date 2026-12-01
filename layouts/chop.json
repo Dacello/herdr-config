@@ -342,8 +342,8 @@
           "size": {
             "px": 42
           },
-          "window_drag": true,
-          "background": "#020617cc"
+          "background": "#020617cc",
+          "window_drag": true
         },
         {
           "id": "work-body",
@@ -364,6 +364,7 @@
                     "position": "top"
                   },
                   "background": "#00000000",
+                  "shadow": "lg",
                   "border": {
                     "width": 1,
                     "color": "#ffffff1f"
@@ -372,11 +373,10 @@
                     "width": 2,
                     "color": "accent"
                   },
+                  "veil": 0.30000001192092896,
                   "radius": 14,
                   "gap": 14,
-                  "lone": true,
-                  "shadow": "lg",
-                  "veil": 0.3
+                  "lone": true
                 }
               }
             },
@@ -413,12 +413,12 @@
               "max": 900,
               "hidden": true,
               "background": "#0a1222b3",
-              "radius": 14,
-              "shadow": "lg",
               "border": {
                 "width": 1,
                 "color": "#ffffff14"
-              }
+              },
+              "radius": 14,
+              "shadow": "lg"
             }
           ],
           "padding": 18,
@@ -443,10 +443,19 @@
     "image": "backgrounds/felt.png",
     "fit": "cover"
   },
+  "theme": "chop",
+  "colors": {
+    "background": "#0a1222b3",
+    "canvas": "#00000000"
+  },
+  "font": "Overpass Mono",
+  "font_size": 14,
+  "ui_font": "Overpass",
   "terminal_padding": [
     14,
     12
   ],
+  "terminal_opacity": 0.4000000059604645,
   "divider": {
     "width": 1,
     "color": "#ffffff14"
@@ -456,15 +465,8 @@
     12,
     16
   ],
-  "name": "Chop",
-  "theme": "chop",
   "preview": "layouts/chop.svg",
-  "font": "Overpass Mono",
-  "ui_font": "Overpass",
-  "font_size": 14,
-  "terminal_opacity": 0.4,
-  "colors": {
-    "background": "#0a1222b3",
-    "canvas": "#00000000"
-  }
+  "link_handlers": [
+    "open-in-vscode"
+  ]
 }
