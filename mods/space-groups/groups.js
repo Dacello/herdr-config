@@ -19,8 +19,8 @@
 // the picker are kept in shared("space.icons") and beat generated ones.
 
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { props, shared, setShared, openOverlay, terminals } from "herdr";
+import { h_flex, v_flex } from "gpui-base";
+import { props, shared, setShared, openOverlay, closeOverlay, terminals } from "herdr";
 
 const DEFAULT_ICONS = [
   "🦊", "🐙", "🦉", "🐸", "🐢", "🦔", "🦦", "🐧", "🐳", "🦈", "🐝", "🦋", "🐉", "🦄", "🐺", "🦁",
@@ -184,9 +184,31 @@ export const SORTS = [
   { id: "clone", label: "Clone" },
 ];
 export const sortMode = () => SORTS.find((m) => m.id === shared("spaces.sort")) ?? SORTS[0];
-export function nextSort() {
-  const at = SORTS.indexOf(sortMode());
-  setShared("spaces.sort", SORTS[(at + 1) % SORTS.length].id);
+
+// The button by the Spaces heading: the sort icon and the current order; opens the menu.
+export function sortButton(t) {
+  return h_flex().id("space-sort").px(6).h(22).mr(2).gap(4).items_center().rounded(5).text_size(11).cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip("Sort spaces")
+    .on_click(() => openOverlay({ mod: "space-groups", kind: "popup", width: 190, height: 170, props: { sortMenu: true } }))
+    .child(svg("mods/space-groups/sort.svg").size(12).flex_none())
+    .child(sortMode().label)
+    .child(svg("mods/workspace-chrome/chevron-down.svg").size(10).flex_none());
+}
+
+// The popup the button opens: one line per order, a check on the current one.
+export function sortMenu(t) {
+  const on = sortMode().id;
+  return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
+    .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort spaces"))
+    .children(SORTS.map((m) => h_flex().id(`sort-${m.id}`).h(31).px(8).gap(9).rounded(7).items_center()
+      .text_color(t.foreground).cursor_pointer().hover((el) => el.bg(t.hover))
+      .on_click(() => {
+        setShared("spaces.sort", m.id);
+        closeOverlay(props().overlay);
+      })
+      .child(div().flex_1().child(m.label))
+      .when(m.id === on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none()))));
 }
 
 const recent = (w) => Math.max(0, ...(w.tabs ?? []).map((c) => Math.max(c.changed_at ?? 0, c.working_since ?? 0)));
