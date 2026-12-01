@@ -7,7 +7,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, readTextFile, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
+import { spaces, machines, panes, run, nextCommand, openOverlay, exec, hc, readTextFile, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
 import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, cloneLabel, cloneBadge, staleName, statusTail, sortButton, sortMenu } from "./groups.js";
 
 function find(node, id) {
@@ -140,6 +140,23 @@ export default class Spaces extends View {
     cx.timer.every(250, (cx) => this.checkNew(cx));
     // Status ages ("12m") move on their own.
     cx.timer.every(30000, (cx) => cx.notify());
+    this.order = []; // space ids in the order the list draws them
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1);
+        cx.notify();
+      }
+    });
+  }
+
+  // space-groups.next / .prev: the space below or above the active one, as drawn, wrapping.
+  step(by) {
+    const ids = this.order;
+    if (!ids.length) return;
+    const at = ids.indexOf(spaces().find((s) => s.active)?.id);
+    const to = at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length;
+    run("space.select", { id: ids[to] });
   }
 
   checkNew(cx) {
@@ -389,7 +406,8 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    this.order = [];
+    const draw = (r) => { this.order.push(r.w.id); return collapsed ? this.compact(r, t) : this.row(r, t); };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;

@@ -59,6 +59,12 @@
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9"
   },
+  "layout:chop": {
+    "ctrl-cmd-down": "space-groups.next",
+    "ctrl-cmd-up": "space-groups.prev",
+    "cmd-alt-]": "space-groups.next",
+    "cmd-alt-[": "space-groups.prev"
+  },
   "terminal": {
     "cmd-f": "terminal.search",
     "cmd-a": "terminal.select_all",
