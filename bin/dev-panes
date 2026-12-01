@@ -36,7 +36,8 @@ read -r agent_pane agent_term < <(panes | head -1)
 [ -n "${agent_pane:-}" ] || die "space $space has no pane"
 
 q=$(printf '%q' "$folder")
-argv() { jq -cn --arg c "$1" '["zsh", "-lc", $c]'; }
+# Interactive (-i) so ~/.zshrc loads: asdf puts iex and mix on PATH there.
+argv() { jq -cn --arg c "$1" '["zsh", "-lic", $c]'; }
 
 # Splits PANE right or down with CMD and prints the new pane's id.
 split() {
