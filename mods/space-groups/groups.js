@@ -4,7 +4,8 @@
 //   groups: [{ name, match?: ["/src/my_repo", ...], spaces?: ["Exact space name"], color?, icons?: ["🦊", ...] }]
 //   other:  name of the group for spaces no group matches (default "Other")
 //   icons:  pool for "other" spaces and groups without their own; [] shows initials
-//   repo_names: [[pattern, replacement], ...] shortens repo names in rows ("alt-$1")
+//   clones: [[pattern, label], ...] repos that are clones: the row shows the label ("alt-$1")
+//          as a badge in the group's color, and only the branch under the name
 //   stale_prefix: a name starting with it is stale (default "stale · "): dimmed, folded
 //          under its group's "Stale" line
 //
@@ -35,7 +36,7 @@ export function config() {
   return {
     groups, other, icons,
     poolOf: (name) => groups.find((g) => g.name === name)?.icons ?? icons,
-    repoNames: p.repo_names ?? [],
+    clones: p.clones ?? [],
     stalePrefix: p.stale_prefix ?? "stale · ",
   };
 }
@@ -63,14 +64,20 @@ export function agentNote(panes) {
   return title && title !== lead.program?.name && title !== lead.terminal ? title : null;
 }
 
-export function repoAlias(name, cfg) {
-  for (const [pattern, to] of cfg.repoNames) {
+// A repo's clone label, or null when it isn't a clone.
+export function cloneLabel(name, cfg) {
+  for (const [pattern, to] of cfg.clones) {
     try {
       const re = new RegExp(pattern);
       if (re.test(name)) return name.replace(re, to);
     } catch {}
   }
-  return name;
+  return null;
+}
+
+export function cloneBadge(label, color, t) {
+  return div().flex_none().px(5).h(16).rounded(4).border_1().border_color(color + "99").bg(color + "1f")
+    .text_size(10.5).font_semibold().text_color(color).flex().items_center().child(label);
 }
 
 export function staleName(name, cfg) {

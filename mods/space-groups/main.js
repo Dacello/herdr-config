@@ -8,7 +8,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, repoAlias, staleName, statusTail } from "./groups.js";
+import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, cloneLabel, cloneBadge, staleName, statusTail } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -450,7 +450,7 @@ export default class Spaces extends View {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t, below = false) {
+  gitTail(g, tree, name, t, below = false, clone = null) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -460,7 +460,7 @@ export default class Spaces extends View {
       return text === fullName || text === label;
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : repoAlias(g.name, this.groups);
+    const repo = tree || clone || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
@@ -476,7 +476,10 @@ export default class Spaces extends View {
   }
 
   row({ w, i, g, tree }, t) {
-    const note = tree ? null : this.notes.get(w.id);
+    const clone = g && !tree ? cloneLabel(g.name, this.groups) : null;
+    const groupColor = this.groups.groups.find((c) => c.name === this.groupOf.get(w.id))?.color ?? t.accent;
+    // A space in a clone shows its branch under the name; others show what their agent is doing.
+    const note = tree || clone ? null : this.notes.get(w.id);
     const below = !tree && (Boolean(note) || Boolean(g));
     const on = w.active;
     const { stale, name } = staleName(w.name, this.groups);
@@ -533,11 +536,12 @@ export default class Spaces extends View {
           .when(!tree, el => el.child(avatar(w, this.icons.get(w.id), spaceAvatar(name), fill, t, this.groups)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(name))
           .child(g && !below ? this.gitTail(g, tree, name, t) : div().flex_1())
+          .when(Boolean(clone), (el) => el.child(cloneBadge(clone, groupColor, t)))
           .child(statusTail(w, t)),
       )
       // Under the name: what its agent is doing, else the repo and branch.
       .when(below, (el) => el.child(h_flex().pl(27).min_w(0)
-        .child(note ? div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(note) : this.gitTail(g, tree, name, t, true))));
+        .child(note ? div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(note) : this.gitTail(g, tree, name, t, true, clone))));
   }
 
   compact({ w, i }, t) {

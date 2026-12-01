@@ -230,7 +230,7 @@
                     "🎧",
                     "📚"
                   ],
-                  "repo_names": [
+                  "clones": [
                     [
                       "^revelry_ai--alt--(\\d+)$",
                       "alt-$1"
@@ -238,6 +238,22 @@
                     [
                       "^revelry_ai--alt$",
                       "alt"
+                    ],
+                    [
+                      "^revelry_ai$",
+                      "main"
+                    ],
+                    [
+                      "^chop_poker--alt--(\\d+)$",
+                      "alt-$1"
+                    ],
+                    [
+                      "^chop_poker--alt$",
+                      "alt"
+                    ],
+                    [
+                      "^chop_poker$",
+                      "main"
                     ]
                   ]
                 }

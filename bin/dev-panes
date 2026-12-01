@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Gives a Herdr space the dev layout: its agent on the left, the dev server top right,
+# a shell bottom right, all working in FOLDER. Labels the agent's terminal
+# work.folder=FOLDER so the sidebar shows the clone and branch.
+#
+# Usage: dev-panes SPACE_ID FOLDER [--server CMD] [--no-server]
+#   --server CMD   what the server pane runs (default: iex -S mix phx.server)
+#   --no-server    only the shell pane
+set -uo pipefail
+
+herdr=${HERDR_APP:-$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app")}
+hc=${HC:-$(command -v hc || echo "$HOME/.local/bin/hc")}
+
+die() { echo "dev-panes: $*" >&2; exit 1; }
+
+space=${1:-}; folder=${2:-}
+[ -n "$space" ] && [ -n "$folder" ] || die "usage: dev-panes SPACE_ID FOLDER [--server CMD] [--no-server]"
+shift 2
+server="iex -S mix phx.server"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --server) server=$2; shift 2 ;;
+    --no-server) server=""; shift ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+folder=$(cd "$folder" 2>/dev/null && pwd) || die "no such folder: $folder"
+
+# The space's first tab: its id and its panes as "pane terminal" lines.
+first_tab() { "$herdr" ls | jq -r --arg id "$space" '.spaces[] | select(.id == $id) | .tabs[0] | .id'; }
+panes() { "$herdr" ls | jq -r --arg id "$space" '.spaces[] | select(.id == $id) | .tabs[0].terminals[] | "\(.pane) \(.terminal)"'; }
+
+tab=$(first_tab)
+[ -n "$tab" ] && [ "$tab" != null ] || die "no space $space"
+read -r agent_pane agent_term < <(panes | head -1)
+[ -n "${agent_pane:-}" ] || die "space $space has no pane"
+
+q=$(printf '%q' "$folder")
+argv() { jq -cn --arg c "$1" '["zsh", "-lc", $c]'; }
+
+# Splits PANE right or down with CMD and prints the new pane's id.
+split() {
+  local before after
+  before=$(panes | cut -d' ' -f1)
+  "$herdr" do pane.split --pane "$1" --direction "$2" --argv "$(argv "$3")" >/dev/null || die "split failed"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    after=$(panes | cut -d' ' -f1 | grep -vxF "$before" | head -1)
+    [ -n "$after" ] && { echo "$after"; return; }
+    sleep 0.2
+  done
+  die "the new pane didn't show up"
+}
+
+shell_cmd="cd $q && exec zsh -l"
+if [ -n "$server" ]; then
+  # The server pane drops to a shell when the server stops, so its log stays readable.
+  server_pane=$(split "$agent_pane" right "cd $q && $server; exec zsh -l")
+  "$herdr" do pane.rename --pane "$server_pane" --name server >/dev/null
+  shell_pane=$(split "$server_pane" down "$shell_cmd")
+else
+  shell_pane=$(split "$agent_pane" right "$shell_cmd")
+fi
+"$herdr" do pane.rename --pane "$shell_pane" --name shell >/dev/null
+[ -n "${agent_term:-}" ] && "$hc" label "$agent_term" "work.folder=$folder" >/dev/null
+"$herdr" do pane.focus --pane "$agent_pane" >/dev/null
+echo "panes: agent $agent_pane${server:+, server $server_pane}, shell $shell_pane in $folder"
+
