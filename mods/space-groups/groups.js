@@ -175,6 +175,42 @@ const loadFolded = () => {
   try { folded = new Set(JSON.parse(localStorage.getItem("groups.folded") ?? "[]")); } catch { folded = new Set(); }
   return folded;
 };
+// How each group's spaces are ordered, kept in shared("spaces.sort"): the order they
+// were made or dragged in, by name, by latest agent activity, or by clone number.
+export const SORTS = [
+  { id: "manual", label: "Manual" },
+  { id: "name", label: "A–Z" },
+  { id: "recent", label: "Recent" },
+  { id: "clone", label: "Clone" },
+];
+export const sortMode = () => SORTS.find((m) => m.id === shared("spaces.sort")) ?? SORTS[0];
+export function nextSort() {
+  const at = SORTS.indexOf(sortMode());
+  setShared("spaces.sort", SORTS[(at + 1) % SORTS.length].id);
+}
+
+const recent = (w) => Math.max(0, ...(w.tabs ?? []).map((c) => Math.max(c.changed_at ?? 0, c.working_since ?? 0)));
+// main is 0, alt 1, alt-N N; a space outside a clone sorts after every clone.
+const cloneNumber = (r, cfg) => {
+  const label = r.g ? cloneLabel(r.g.name, cfg) : null;
+  if (label == null) return Infinity;
+  const n = label.match(/\d+/);
+  return n ? Number(n[0]) : label === "main" ? 0 : 1;
+};
+const byName = (a, b) => staleName(a.w.name, cfgOf).name.localeCompare(staleName(b.w.name, cfgOf).name, undefined, { sensitivity: "base", numeric: true });
+let cfgOf = null;
+
+function sortRows(rows, cfg) {
+  cfgOf = cfg;
+  const mode = sortMode().id;
+  if (mode === "manual") return rows;
+  const out = [...rows];
+  if (mode === "name") out.sort(byName);
+  if (mode === "recent") out.sort((a, b) => recent(b.w) - recent(a.w) || byName(a, b));
+  if (mode === "clone") out.sort((a, b) => cloneNumber(a, cfg) - cloneNumber(b, cfg) || byName(a, b));
+  return out;
+}
+
 // Groups whose stale spaces are shown (folded by default).
 let staleOpen = null;
 const loadStaleOpen = () => {
@@ -191,7 +227,7 @@ export function groupedRows(rows, groupOf, cfg, draw, t) {
   const items = [];
   let activeAt = -1;
   for (const name of names) {
-    const members = rows.filter((r) => groupOf.get(r.w.id) === name);
+    const members = sortRows(rows.filter((r) => groupOf.get(r.w.id) === name), cfg);
     if (!members.length) continue;
     const isShut = shut.has(name);
     const color = cfg.groups.find((g) => g.name === name)?.color ?? t.dim;
