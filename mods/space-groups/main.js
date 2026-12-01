@@ -561,6 +561,23 @@ export default class Spaces extends View {
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
+  // Every space's avatar as this list draws it, in shared("space.avatars"), so other mods
+  // (agent-inbox) can show the same: { [space id]: { icon, initial, fill } }. Written only on change.
+  publishAvatars(sp, colors, t) {
+    const out = {};
+    for (const s of sp) {
+      const color = colors[s.id] ?? "ansi6";
+      out[s.id] = {
+        icon: this.icons.get(s.id) ?? null,
+        initial: spaceAvatar(staleName(s.name, this.groups).name),
+        fill: color.startsWith("#") ? color : (MARK[color] ?? t[color]),
+      };
+    }
+    const json = JSON.stringify(out);
+    if (json === JSON.stringify(shared("space.avatars") ?? {})) return;
+    setShared("space.avatars", out);
+  }
+
   render() {
     const t = theme();
     if (props()?.sortMenu) return sortMenu(t);
@@ -587,6 +604,7 @@ export default class Spaces extends View {
     }));
     this.icons = assignIcons(sp, this.groupOf, this.groups, (name) => EMOJI.exec(name)?.[0]);
     prunePicks(ids);
+    this.publishAvatars(sp, kept, t);
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;

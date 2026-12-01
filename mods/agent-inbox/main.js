@@ -84,6 +84,16 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
+// The space's avatar as the space-groups sidebar draws it (shared("space.avatars")), or null
+// when that mod isn't running: an emoji on a tile edged in the space's color, else its initial on that color.
+function spaceIcon(space, size, t) {
+  const av = (shared("space.avatars") ?? {})[space];
+  if (!av?.fill) return null;
+  const box = h_flex().size(size).flex_none().rounded(5).items_center().justify_center();
+  if (av.icon) return box.bg(t.raised).border_1().border_color(av.fill).text_size(size * 0.6).child(av.icon);
+  return box.bg(av.fill).text_size(size * 0.58).font_bold().text_color("#ffffff").child(av.initial ?? "?");
+}
+
 export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
@@ -308,7 +318,7 @@ export default class Agents extends View {
     }
 
     const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, t.foreground);
+      const pic = spaceIcon(a.space, 18, t) ?? icon(a.program, 16, t.foreground);
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
