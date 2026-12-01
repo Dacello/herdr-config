@@ -4,6 +4,13 @@
 //   groups: [{ name, match?: ["/src/my_repo", ...], spaces?: ["Exact space name"], color?, icons?: ["🦊", ...] }]
 //   other:  name of the group for spaces no group matches (default "Other")
 //   icons:  pool for "other" spaces and groups without their own; [] shows initials
+//   repo_names: [[pattern, replacement], ...] shortens repo names in rows ("alt-$1")
+//   stale_prefix: a name starting with it is stale (default "stale · "): dimmed, folded
+//          under its group's "Stale" line
+//
+// A terminal labeled `work.folder=<path>` (`hc label <t> work.folder=<path>`) puts its
+// space in that folder: its group, repo and branch come from there instead of the
+// terminal's own folder. Agents that work in another checkout than they started in set it.
 //
 // A space joins the group picked for it in the icon picker (shared("space.groups")),
 // else the first group listing its name in `spaces`, else the first with a `match`
@@ -12,7 +19,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, shared, setShared, openOverlay } from "herdr";
+import { props, shared, setShared, openOverlay, terminals } from "herdr";
 
 const DEFAULT_ICONS = [
   "🦊", "🐙", "🦉", "🐸", "🐢", "🦔", "🦦", "🐧", "🐳", "🦈", "🐝", "🦋", "🐉", "🦄", "🐺", "🦁",
@@ -25,7 +32,64 @@ export function config() {
   const groups = (p.groups ?? []).filter((g) => g?.name);
   const other = p.other ?? "Other";
   const icons = p.icons ?? DEFAULT_ICONS;
-  return { groups, other, icons, poolOf: (name) => groups.find((g) => g.name === name)?.icons ?? icons };
+  return {
+    groups, other, icons,
+    poolOf: (name) => groups.find((g) => g.name === name)?.icons ?? icons,
+    repoNames: p.repo_names ?? [],
+    stalePrefix: p.stale_prefix ?? "stale · ",
+  };
+}
+
+// Terminal address -> its work.folder label, read once per look (each read copies every terminal).
+let work = {};
+export function readWork() {
+  const next = {};
+  for (const t of terminals()) if (t.labels?.["work.folder"]) next[t.address] = t.labels["work.folder"];
+  work = next;
+}
+
+// The first labeled work folder among a space's panes, or null.
+export function workFolder(panes) {
+  for (const p of panes) if (p.terminal && work[p.terminal]) return work[p.terminal];
+  return null;
+}
+
+export function repoAlias(name, cfg) {
+  for (const [pattern, to] of cfg.repoNames) {
+    try {
+      const re = new RegExp(pattern);
+      if (re.test(name)) return name.replace(re, to);
+    } catch {}
+  }
+  return name;
+}
+
+export function staleName(name, cfg) {
+  const stale = Boolean(cfg.stalePrefix) && name.startsWith(cfg.stalePrefix);
+  return { stale, name: stale ? name.slice(cfg.stalePrefix.length) || name : name };
+}
+
+function age(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 172800) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+// The space's agent status and how long it has held it: working since its turn
+// started, blocked or done since it last changed. Idle shows nothing.
+export function statusTail(w, t) {
+  const tabs = w.tabs ?? [];
+  const since = w.status === "working"
+    ? Math.min(...tabs.map((c) => c.working_since ?? Infinity))
+    : Math.max(...tabs.map((c) => (c.status === w.status ? c.changed_at ?? 0 : 0)));
+  const shown = w.status && w.status !== "idle";
+  const color = t[w.status] ?? t.unknown;
+  return h_flex().flex_none().gap(4).items_center().text_size(11).text_color(color)
+    .when(Boolean(shown), (el) => el
+      .child(div().child(w.status === "working" ? "◐" : "●"))
+      .when(Number.isFinite(since) && since > 0, (el) => el.child(div().text_color(t.dim).child(age(Date.now() - since)))));
 }
 
 // Space id -> group name. `place(space)` is where the space's terminal is now.
@@ -95,6 +159,13 @@ const loadFolded = () => {
   try { folded = new Set(JSON.parse(localStorage.getItem("groups.folded") ?? "[]")); } catch { folded = new Set(); }
   return folded;
 };
+// Groups whose stale spaces are shown (folded by default).
+let staleOpen = null;
+const loadStaleOpen = () => {
+  if (staleOpen) return staleOpen;
+  try { staleOpen = new Set(JSON.parse(localStorage.getItem("groups.staleOpen") ?? "[]")); } catch { staleOpen = new Set(); }
+  return staleOpen;
+};
 
 // The rows under a foldable header per group, in config order with the "other" group last.
 // Returns the list's children and the index of the active space's row among them (-1 if hidden).
@@ -120,9 +191,27 @@ export function groupedRows(rows, groupOf, cfg, draw, t) {
       .child(div().flex_none().text_color(t.dim).child(String(members.length)))
       .child(svg(`mods/workspace-chrome/chevron-${isShut ? "right" : "down"}.svg`).size(11).flex_none()));
     if (isShut) continue;
-    const first = members.findIndex((r) => r.w.active);
+    const live = members.filter((r) => !staleName(r.w.name, cfg).stale);
+    const stale = members.filter((r) => staleName(r.w.name, cfg).stale);
+    const first = live.findIndex((r) => r.w.active);
     if (first >= 0) activeAt = items.length + first;
-    items.push(...members.map(draw));
+    items.push(...live.map(draw));
+    if (!stale.length) continue;
+    const open = loadStaleOpen();
+    const isOpen = open.has(name);
+    items.push(h_flex().id(`stale-${name}`).h(22).flex_none().pl(35).pr(8).gap(6).items_center()
+      .text_size(11).text_color(t.dim).cursor_pointer().rounded(6).hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        isOpen ? open.delete(name) : open.add(name);
+        localStorage.setItem("groups.staleOpen", JSON.stringify([...open]));
+        cx.notify();
+      })
+      .child(div().flex_1().truncate().child(`Stale · ${stale.length}`))
+      .child(svg(`mods/workspace-chrome/chevron-${isOpen ? "down" : "right"}.svg`).size(11).flex_none()));
+    if (!isOpen) continue;
+    const at = stale.findIndex((r) => r.w.active);
+    if (at >= 0) activeAt = items.length + at;
+    items.push(...stale.map(draw));
   }
   return { items, activeAt };
 }

@@ -229,6 +229,16 @@
                     "🎸",
                     "🎧",
                     "📚"
+                  ],
+                  "repo_names": [
+                    [
+                      "^revelry_ai--alt--(\\d+)$",
+                      "alt-$1"
+                    ],
+                    [
+                      "^revelry_ai--alt$",
+                      "alt"
+                    ]
                   ]
                 }
               },

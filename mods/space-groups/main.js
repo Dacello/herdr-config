@@ -1,13 +1,14 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
+// its first terminal is in now, only where unusual: branch, ahead/behind. Click to
 // switch, right-click for its menu, drag to reorder.
-// Changed from Herdr's spaces mod: folder groups and generated icons, all in groups.js.
+// Changed from Herdr's spaces mod: folder groups, generated icons, work folders, agent
+// status with its age and folded stale spaces, mostly in groups.js.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-import { config, classify, assignIcons, prunePicks, groupedRows, avatar } from "./groups.js";
+import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, repoAlias, staleName, statusTail } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -21,13 +22,15 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-// Where a space is now: its first terminal's live folder, else where it was made.
+// Where a space is now: the work folder one of its terminals is labeled with, else its
+// first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
 function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+  const mine = ps.filter((p) => tabs.has(p.tab));
+  return workFolder(mine) || mine.find((p) => p.cwd)?.cwd || s.folder;
 }
-const rowHeight = ({ tree }) => (tree ? 28 : 30);
+const rowHeight = ({ tree, g }) => (tree ? 28 : g ? 42 : 30);
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -108,9 +111,12 @@ export default class Spaces extends View {
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
+    // Status ages ("12m") move on their own.
+    cx.timer.every(30000, (cx) => cx.notify());
   }
 
   checkNew(cx) {
+    readWork();
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -444,7 +450,7 @@ export default class Spaces extends View {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
+  gitTail(g, tree, name, t, below = false) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -454,13 +460,13 @@ export default class Spaces extends View {
       return text === fullName || text === label;
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
+    const repo = tree || same(g.name) ? "" : repoAlias(g.name, this.groups);
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
       .min_w(where ? SIDE_MIN : 0)
       .gap(5)
-      .justify_end()
+      .when(!below, (el) => el.justify_end())
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
@@ -470,7 +476,9 @@ export default class Spaces extends View {
   }
 
   row({ w, i, g, tree }, t) {
+    const below = Boolean(g) && !tree;
     const on = w.active;
+    const { stale, name } = staleName(w.name, this.groups);
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
@@ -479,12 +487,13 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree }))
+      .h(rowHeight({ tree, g }))
       .flex_none()
       .justify_center()
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(stale && !on, (el) => el.opacity(0.55))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -520,10 +529,13 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(avatar(w, this.icons.get(w.id), spaceAvatar(w.name), fill, t, this.groups)))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
-      );
+          .when(!tree, el => el.child(avatar(w, this.icons.get(w.id), spaceAvatar(name), fill, t, this.groups)))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(name))
+          .child(g && !below ? this.gitTail(g, tree, name, t) : div().flex_1())
+          .child(statusTail(w, t)),
+      )
+      // The repo and branch get their own line under the name, so neither truncates the other.
+      .when(below, (el) => el.child(h_flex().pl(27).min_w(0).child(this.gitTail(g, tree, name, t, true))));
   }
 
   compact({ w, i }, t) {
@@ -558,6 +570,7 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     this.groups = config();
+    readWork();
     const ps = panes();
     this.groupOf = classify(sp, this.groups, (s) => place(s, ps));
     this.icons = assignIcons(sp, this.groupOf, this.groups, (name) => EMOJI.exec(name)?.[0]);
