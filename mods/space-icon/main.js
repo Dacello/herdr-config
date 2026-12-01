@@ -1,5 +1,6 @@
-// Picks a space's sidebar icon. Opened as a popup with props
-// { space, name, pools: [{ name, icons }] }; the choice goes to shared("space.icons").
+// Picks a space's sidebar icon and group. Opened as a popup with props
+// { space, name, pools: [{ name, icons }], groups: [names] }; choices go to
+// shared("space.icons") and shared("space.groups").
 // Typing a prompt and pressing Enter asks Claude (claude -p) for matching emoji.
 
 import { View, div } from "gpui-kit";
@@ -58,6 +59,14 @@ export default class SpaceIcon extends View {
     closeOverlay(p.overlay);
   }
 
+  // Puts the space in a group by hand (null: by folder again). Stays open.
+  setGroup(name, cx) {
+    const groups = { ...(shared("space.groups") ?? {}) };
+    if (name) groups[props().space] = name; else delete groups[props().space];
+    setShared("space.groups", groups);
+    cx.notify();
+  }
+
   render(_cx) {
     const t = theme();
     const p = props() ?? {};
@@ -92,6 +101,17 @@ export default class SpaceIcon extends View {
       .child(h_flex().gap(6)
         .child(action("random", "🎲 Random", () => all.length && this.set(all[Math.floor(Math.random() * all.length)])))
         .child(action("auto", "Auto", () => this.set(null))))
+      .when((p.groups ?? []).length > 0, (el) => {
+        const pinned = (shared("space.groups") ?? {})[p.space] ?? null;
+        const chip = (id, label, name) => h_flex().id(id).h(24).px(9).items_center().rounded(12).text_size(11.5).cursor_pointer()
+          .border_1().border_color(pinned === name ? t.accent : t.input).bg(pinned === name ? t.selected : t.raised)
+          .text_color(t.foreground).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.setGroup(name, cx)).child(label);
+        return el.child(v_flex().gap(4)
+          .child(div().text_size(10.5).text_color(t.dim).child("GROUP"))
+          .child(h_flex().flex_wrap().gap(4)
+            .child(chip("group-auto", "By folder", null))
+            .children(p.groups.map((name, i) => chip(`group-${i}`, name, name)))));
+      })
       .child(v_flex().flex_1().min_h(0).gap(8).overflow_y_scrollbar()
         .children((p.pools ?? []).map((g, gi) => v_flex().gap(4)
           .child(div().text_size(10.5).text_color(t.dim).child((g.name ?? "").toUpperCase()))

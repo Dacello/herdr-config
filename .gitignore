@@ -21,3 +21,7 @@
 /themes/win98.json
 /layouts/win98.*
 
+/themes/atom-one-dark.json
+/layouts/main.json
+/layouts/terminals.json
+

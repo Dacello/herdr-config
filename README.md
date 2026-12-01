@@ -17,12 +17,13 @@ Apply the theme with `herdr-app do app.theme --name chop`.
 { "mod": "space-groups", "props": {
   "groups": [
     { "name": "Work", "match": ["/src/work_repo"], "color": "#fcd34d", "icons": ["⚡", "🚀"] },
-    { "name": "Side projects", "match": ["/src/side"] }
+    { "name": "Side projects", "match": ["/src/side"] },
+    { "name": "Personal", "match": ["/.config/"], "spaces": ["Herdr Setup"] }
   ],
   "other": "Other",
   "icons": ["🦊", "🐙"]
 } }
 ```
 
-A space joins the first group with a `match` substring in its current folder, then the folder it was made in, then its name. Click a space's icon to pick one, roll a random one, or type a prompt that asks Claude (`claude -p`) for ideas (`mods/space-icon`).
+A space goes in the group picked for it in the icon popup, else the first group listing its exact name in `spaces`, else the first with a `match` substring in its current folder, the folder it was made in, or its name. Click a space's icon to pick an icon or group, roll a random icon, or type a prompt that asks Claude (`claude -p`) for ideas (`mods/space-icon`).
 

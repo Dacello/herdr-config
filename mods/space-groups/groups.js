@@ -1,13 +1,14 @@
 // Folder groups and generated icons for the spaces list.
 //
 // Configured through the layout block's props, all optional:
-//   groups: [{ name, match: ["/src/my_repo", ...], color?, icons?: ["🦊", ...] }]
+//   groups: [{ name, match?: ["/src/my_repo", ...], spaces?: ["Exact space name"], color?, icons?: ["🦊", ...] }]
 //   other:  name of the group for spaces no group matches (default "Other")
 //   icons:  pool for "other" spaces and groups without their own; [] shows initials
 //
-// A space joins the first group with a `match` substring in its live folder, else in
-// the folder it was made in, else in its name. Icons chosen in the picker are kept in
-// shared("space.icons") and beat generated ones.
+// A space joins the group picked for it in the icon picker (shared("space.groups")),
+// else the first group listing its name in `spaces`, else the first with a `match`
+// substring in its live folder, the folder it was made in, or its name. Icons chosen in
+// the picker are kept in shared("space.icons") and beat generated ones.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -29,9 +30,13 @@ export function config() {
 
 // Space id -> group name. `place(space)` is where the space's terminal is now.
 export function classify(spaces, cfg, place) {
+  const pinned = shared("space.groups") ?? {};
+  const known = new Set([...cfg.groups.map((g) => g.name), cfg.other]);
   const out = new Map();
   for (const s of spaces) {
-    let name = cfg.other;
+    let name = known.has(pinned[s.id]) ? pinned[s.id] : cfg.groups.find((g) => (g.spaces ?? []).includes(s.name))?.name;
+    if (name) { out.set(s.id, name); continue; }
+    name = cfg.other;
     for (const text of [place(s) ?? "", s.folder ?? "", s.name ?? ""]) {
       const g = cfg.groups.find((g) => (g.match ?? []).some((m) => m && text.includes(m)));
       if (g) { name = g.name; break; }
@@ -75,11 +80,13 @@ export function assignIcons(spaces, groupOf, cfg, leadingEmoji) {
   return out;
 }
 
-// Drops picked icons of spaces that are gone.
-export function pruneIcons(ids) {
-  const chosen = shared("space.icons") ?? {};
-  const kept = Object.fromEntries(Object.entries(chosen).filter(([id]) => ids.has(id)));
-  if (Object.keys(kept).length !== Object.keys(chosen).length) setShared("space.icons", kept);
+// Drops picked icons and groups of spaces that are gone.
+export function prunePicks(ids) {
+  for (const key of ["space.icons", "space.groups"]) {
+    const picks = shared(key) ?? {};
+    const kept = Object.fromEntries(Object.entries(picks).filter(([id]) => ids.has(id)));
+    if (Object.keys(kept).length !== Object.keys(picks).length) setShared(key, kept);
+  }
 }
 
 let folded = null;
@@ -129,7 +136,8 @@ export function avatar(w, icon, initial, fill, t, cfg) {
     .cursor_pointer().hover((s) => s.opacity(0.8))
     .on_click((_e, cx) => {
       cx.stop_propagation();
-      openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 460, props: { space: w.id, name: w.name, pools } });
+      const groups = [...cfg.groups.map((g) => g.name), cfg.other];
+      openOverlay({ mod: "space-icon", kind: "popup", width: 300, height: 520, props: { space: w.id, name: w.name, pools, groups } });
     });
   if (icon) return box.bg(t.raised).border_1().border_color(fill).text_size(11).child(icon);
   return box.bg(fill).text_size(10.5).font_bold().text_color("#ffffff").child(initial);

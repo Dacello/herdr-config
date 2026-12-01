@@ -7,7 +7,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
-import { config, classify, assignIcons, pruneIcons, groupedRows, avatar } from "./groups.js";
+import { config, classify, assignIcons, prunePicks, groupedRows, avatar } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -561,7 +561,7 @@ export default class Spaces extends View {
     const ps = panes();
     this.groupOf = classify(sp, this.groups, (s) => place(s, ps));
     this.icons = assignIcons(sp, this.groupOf, this.groups, (name) => EMOJI.exec(name)?.[0]);
-    pruneIcons(ids);
+    prunePicks(ids);
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
