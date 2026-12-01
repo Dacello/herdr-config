@@ -1,4 +1,5 @@
-// Agents that need you: blocked first, then done, the longest waiting first in each.
+// Agents that need you: blocked first, then done (finished, not yet answered), the longest
+// waiting first in each.
 // Parents take their most urgent sub-agent's place; pinned agents always show.
 // Changed from Herdr's agents mod: only blocked and done, oldest first, no sort menu.
 
@@ -226,9 +227,12 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
-    this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    // Herdr's own status turns done into idle once someone looks; the core keeps done until
+    // the agent's next turn starts, so a finished agent stays here until you answer it.
+    const waiting = new Set(all.filter((k) => k.status === "done").map((k) => k.address));
+    let list = agents().map((a) => (a.status === "idle" && waiting.has(a.address) ? { ...a, status: "done" } : a));
+    this.listed = new Map(list.map((a) => [a.address, a.status]));
     this.migratePins(all);
     const shown = focused()?.agent;
     const now = Date.now();
