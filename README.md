@@ -29,7 +29,7 @@ A space goes in the group picked for it in the icon popup, else the first group 
 
 Each row shows the space's agent status and how long it has held it, with the repo and branch on a line under the name. A terminal labeled `work.folder` (`hc label <t> work.folder=<path>`) puts its space in that checkout, for agents that work in another clone than they started in. `clones` (`[["^revelry_ai--alt--(\\d+)$", "alt-$1"]]`) marks repos that are clones: their rows show the label as a badge in the group's color, with only the branch under the name, and spaces named with `stale_prefix` (default `stale · `) are dimmed and folded under their group's "Stale" line.
 
-The button by "Spaces" cycles each group's order: Manual (as made or dragged), A–Z, Recent (latest agent activity first) and Clone (main, alt, alt-2, ..., then spaces outside a clone).
+The sort menu by "Spaces" sets each group's order: Manual (as made or dragged), A–Z, Recent (latest agent activity first) and Clone (main, alt, alt-2, ..., then spaces outside a clone).
 
 Spaces with no `work.folder` label show their agent's terminal title on the second line instead, so cross-clone agents say what they're doing.
 
