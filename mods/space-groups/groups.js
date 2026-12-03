@@ -5,7 +5,9 @@
 //   other:  name of the group for spaces no group matches (default "Other")
 //   icons:  pool for "other" spaces and groups without their own; [] shows initials
 //   clones: [[pattern, label], ...] repos that are clones: the row shows the label ("alt-$1")
-//          as a badge in the group's color, and only the branch under the name
+//          as a badge in the group's color, and only the branch under the name; adds a Clone sort
+//   phoenix_port: true shows each checkout's Phoenix dev server port (config/dev.secret.exs,
+//          else config/dev.exs) as a chip that opens it in the browser
 //   stale_prefix: a name starting with it is stale (default "stale · "): dimmed, folded
 //          under its group's "Stale" line
 //
@@ -36,7 +38,8 @@ export function config() {
   return {
     groups, other, icons,
     poolOf: (name) => groups.find((g) => g.name === name)?.icons ?? icons,
-    clones: p.clones ?? [],
+    clones: Array.isArray(p.clones) ? p.clones : [],
+    phoenixPort: p.phoenix_port === true,
     stalePrefix: p.stale_prefix ?? "stale · ",
   };
 }
@@ -176,32 +179,37 @@ const loadFolded = () => {
   return folded;
 };
 // How each group's spaces are ordered, kept in shared("spaces.sort"): the order they
-// were made or dragged in, by name, by latest agent activity, or by clone number.
-export const SORTS = [
+// were made or dragged in, by name, by latest agent activity, or by clone number (only
+// with `clones` set).
+const SORTS = [
   { id: "manual", label: "Manual" },
   { id: "name", label: "A–Z" },
   { id: "recent", label: "Recent" },
   { id: "clone", label: "Clone" },
 ];
-export const sortMode = () => SORTS.find((m) => m.id === shared("spaces.sort")) ?? SORTS[0];
+const sortsFor = (clones) => SORTS.filter((m) => clones || m.id !== "clone");
+const sortMode = (clones) => sortsFor(clones).find((m) => m.id === shared("spaces.sort")) ?? SORTS[0];
 
 // The button by the Spaces heading: the sort icon and the current order; opens the menu.
-export function sortButton(t) {
+export function sortButton(t, cfg) {
+  const clones = cfg.clones.length > 0;
   return h_flex().id("space-sort").px(6).h(22).mr(2).gap(4).items_center().rounded(5).text_size(11).cursor_pointer()
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .tooltip("Sort spaces")
-    .on_click(() => openOverlay({ mod: "space-groups", kind: "popup", width: 190, height: 170, props: { sortMenu: true } }))
+    .on_click(() => openOverlay({ mod: "space-groups", kind: "popup", width: 190, height: clones ? 170 : 140, props: { sortMenu: true, clones } }))
     .child(svg("mods/space-groups/sort.svg").size(12).flex_none())
-    .child(sortMode().label)
+    .child(sortMode(clones).label)
     .child(svg("mods/workspace-chrome/chevron-down.svg").size(10).flex_none());
 }
 
 // The popup the button opens: one line per order, a check on the current one.
+// Opened with props { sortMenu: true, clones }.
 export function sortMenu(t) {
-  const on = sortMode().id;
+  const clones = Boolean(props()?.clones);
+  const on = sortMode(clones).id;
   return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
     .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort spaces"))
-    .children(SORTS.map((m) => h_flex().id(`sort-${m.id}`).h(31).px(8).gap(9).rounded(7).items_center()
+    .children(sortsFor(clones).map((m) => h_flex().id(`sort-${m.id}`).h(31).px(8).gap(9).rounded(7).items_center()
       .text_color(t.foreground).cursor_pointer().hover((el) => el.bg(t.hover))
       .on_click(() => {
         setShared("spaces.sort", m.id);
@@ -222,7 +230,7 @@ const cloneNumber = (r, cfg) => {
 
 // Rows in the chosen order. A space's worktree rows (`tree`) stay right under it.
 export function sortRows(rows, cfg) {
-  const mode = sortMode().id;
+  const mode = sortMode(cfg.clones.length > 0).id;
   if (mode === "manual") return rows;
   const units = [];
   for (const r of rows) {

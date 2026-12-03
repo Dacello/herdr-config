@@ -255,6 +255,7 @@
                     "🎧",
                     "📚"
                   ],
+                  "phoenix_port": true,
                   "clones": [
                     [
                       "^revelry_ai--alt--(\\d+)$",

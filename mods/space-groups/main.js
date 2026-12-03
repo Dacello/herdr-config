@@ -99,13 +99,21 @@ async function phoenixPort(top, on) {
   return null;
 }
 
+// Opens a URL in the system browser.
+function openUrl(url) {
+  const platform = window()?.platform;
+  if (platform === "macos") exec("open", [url]);
+  else if (platform === "windows") exec("cmd", ["/c", "start", "", url]);
+  else exec("xdg-open", [url]);
+}
+
 // ":4004", opening http://localhost:4004 in the browser. Local spaces only.
 function portChip(id, port, machine, t) {
   return div().id(`port-${id}`).flex_none().px(5).h(16).rounded(4)
     .text_size(10.5).text_color(t.dim).flex().items_center()
     .when(!machine, (el) => el.cursor_pointer().hover((s) => s.text_color(t.accent).bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [`http://localhost:${port}`]); }))
+      .on_click((_e, cx) => { cx.stop_propagation(); openUrl(`http://localhost:${port}`); }))
     .child(`:${port}`);
 }
 
@@ -324,7 +332,7 @@ export default class Spaces extends View {
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
-      info.port = await phoenixPort(top, on);
+      info.port = this.groups?.phoenixPort ? await phoenixPort(top, on) : null;
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -667,7 +675,7 @@ export default class Spaces extends View {
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(div().flex_1().child("Spaces"))
-          .child(sortButton(t)))
+          .child(sortButton(t, this.groups)))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
