@@ -8,7 +8,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, nextCommand, openOverlay, exec, hc, readTextFile, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
-import { config, classify, assignIcons, prunePicks, groupedRows, avatar, readWork, workFolder, agentNote, cloneLabel, cloneBadge, staleName, statusTail, sortButton, sortMenu } from "./groups.js";
+import { config, classify, assignIcons, prunePicks, groupedRows, sortRows, avatar, readWork, workFolder, agentNote, cloneLabel, cloneBadge, staleName, statusTail, sortButton, sortMenu } from "./groups.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -64,6 +64,7 @@ async function both(a, b) {
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const fillOf = (color = "ansi6", t) => (color.startsWith("#") ? color : (MARK[color] ?? t[color]));
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
@@ -74,11 +75,11 @@ function spaceAvatar(name) {
 }
 
 // A space speaks up only when something in it needs you.
-export function glyph(status) {
+function glyph(status) {
   return status === "blocked" || status === "done" ? "●" : "·";
 }
 
-export function tone(t, status) {
+function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
@@ -160,6 +161,8 @@ export default class Spaces extends View {
   }
 
   checkNew(cx) {
+    // Nothing to draw while the window is hidden; the next look catches up.
+    if (window() && !window().visible) return;
     readWork();
     const now = Date.now();
     const sp = spaces();
@@ -204,7 +207,7 @@ export default class Spaces extends View {
       if (ready && this.ready[m.name] === false) for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
       this.ready[m.name] = ready;
     }
-    if (window().active) {
+    if (window()?.active) {
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
         if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
@@ -414,8 +417,8 @@ export default class Spaces extends View {
     let before = 0;
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
-      const layout = machines().find(k => k.name === m)?.layout;
-      return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
+      const state = machines().find(k => k.name === m)?.layout;
+      return state === "loading" || (!state && this.machines.some(k => k.name === m && k.state === "connected"))
         || spaces().some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
@@ -426,12 +429,13 @@ export default class Spaces extends View {
         this.activeAt = activeAt;
         return items;
       }
-      this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      const sorted = sortRows(rows, this.groups);
+      this.activeAt = sorted.findIndex(r => r.w.active);
+      return sorted.map(draw);
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
-      const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+      const mine = sortRows(rows.filter((r) => (r.w.machine ?? null) === m), this.groups);
       const repair = this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
@@ -529,10 +533,8 @@ export default class Spaces extends View {
     const below = !tree && (Boolean(note) || Boolean(g));
     const on = w.active;
     const { stale, name } = staleName(w.name, this.groups);
-    const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const fromIndex = this.pressedAt;
+    const fill = fillOf(this.colors[w.id], t);
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -612,11 +614,10 @@ export default class Spaces extends View {
   publishAvatars(sp, colors, t) {
     const out = {};
     for (const s of sp) {
-      const color = colors[s.id] ?? "ansi6";
       out[s.id] = {
         icon: this.icons.get(s.id) ?? null,
         initial: spaceAvatar(staleName(s.name, this.groups).name),
-        fill: color.startsWith("#") ? color : (MARK[color] ?? t[color]),
+        fill: fillOf(colors[s.id], t),
       };
     }
     const json = JSON.stringify(out);
@@ -640,6 +641,9 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
+    this.colors = kept;
+    // Where the dragged space is now, for the drop line above or below a row.
+    this.pressedAt = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     this.groups = config();
     readWork();
     const ps = panes();

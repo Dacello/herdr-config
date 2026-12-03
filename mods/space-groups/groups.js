@@ -219,18 +219,22 @@ const cloneNumber = (r, cfg) => {
   const n = label.match(/\d+/);
   return n ? Number(n[0]) : label === "main" ? 0 : 1;
 };
-const byName = (a, b) => staleName(a.w.name, cfgOf).name.localeCompare(staleName(b.w.name, cfgOf).name, undefined, { sensitivity: "base", numeric: true });
-let cfgOf = null;
 
-function sortRows(rows, cfg) {
-  cfgOf = cfg;
+// Rows in the chosen order. A space's worktree rows (`tree`) stay right under it.
+export function sortRows(rows, cfg) {
   const mode = sortMode().id;
   if (mode === "manual") return rows;
-  const out = [...rows];
-  if (mode === "name") out.sort(byName);
-  if (mode === "recent") out.sort((a, b) => recent(b.w) - recent(a.w) || byName(a, b));
-  if (mode === "clone") out.sort((a, b) => cloneNumber(a, cfg) - cloneNumber(b, cfg) || byName(a, b));
-  return out;
+  const units = [];
+  for (const r of rows) {
+    if (r.tree && units.length) units.at(-1).push(r);
+    else units.push([r]);
+  }
+  const plain = (r) => staleName(r.w.name, cfg).name;
+  const byName = (a, b) => plain(a[0]).localeCompare(plain(b[0]), undefined, { sensitivity: "base", numeric: true });
+  if (mode === "name") units.sort(byName);
+  if (mode === "recent") units.sort((a, b) => recent(b[0].w) - recent(a[0].w) || byName(a, b));
+  if (mode === "clone") units.sort((a, b) => cloneNumber(a[0], cfg) - cloneNumber(b[0], cfg) || byName(a, b));
+  return units.flat();
 }
 
 // Groups whose stale spaces are shown (folded by default).
