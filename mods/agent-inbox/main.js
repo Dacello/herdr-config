@@ -1,11 +1,11 @@
-// Agents that need you: blocked first, then done (finished, not yet answered), the longest
+// Agents that need you: blocked first, then done (finished, not yet answered or cleared), the longest
 // waiting first in each.
 // Parents take their most urgent sub-agent's place; pinned agents always show.
 // Changed from Herdr's agents mod: only blocked and done, oldest first, no sort menu.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, machines } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -105,7 +105,30 @@ export default class Agents extends View {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
+    // Done agents cleared by hand: { [address]: true } until their next turn starts.
+    try { this.cleared = JSON.parse(localStorage.getItem("cleared") ?? "{}"); } catch { this.cleared = {}; }
+    if (!this.cleared || typeof this.cleared !== "object" || Array.isArray(this.cleared)) this.cleared = {};
     cx.timer.every(30000, (cx) => cx.notify());
+  }
+
+  saveCleared() {
+    if (Object.keys(this.cleared).length) localStorage.setItem("cleared", JSON.stringify(this.cleared));
+    else localStorage.removeItem("cleared");
+  }
+
+  // Forgets a clear once its agent has left done. A terminal missing from the list only
+  // counts as gone when its machine is ready: while one loads or is offline, its terminals
+  // aren't listed, and their clears must survive that.
+  pruneCleared(all) {
+    const status = new Map(all.map((k) => [k.address, k.status]));
+    const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name ?? ""));
+    let dropped = false;
+    for (const k of Object.keys(this.cleared)) {
+      const s = status.get(k);
+      const gone = s === undefined ? ready.has(k.includes("/") ? k.split("/")[0] : "") : s !== "done";
+      if (gone) { delete this.cleared[k]; dropped = true; }
+    }
+    if (dropped) this.saveCleared();
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -239,9 +262,12 @@ export default class Agents extends View {
     const sort = sortOf();
     const all = terminals();
     // Herdr's own status turns done into idle once someone looks; the core keeps done until
-    // the agent's next turn starts, so a finished agent stays here until you answer it.
+    // the agent's next turn starts, so a finished agent stays here until you answer it
+    // or clear it by hand (the hover button). A clear lasts until the core leaves done.
     const waiting = new Set(all.filter((k) => k.status === "done").map((k) => k.address));
-    let list = agents().map((a) => (a.status === "idle" && waiting.has(a.address) ? { ...a, status: "done" } : a));
+    this.pruneCleared(all);
+    let list = agents().map((a) => (a.status === "idle" && waiting.has(a.address) && !this.cleared[a.address] ? { ...a, status: "done" } : a));
+    list = list.map((a) => (a.status === "done" && this.cleared[a.address] ? { ...a, status: "idle" } : a));
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     this.migratePins(all);
     const shown = focused()?.agent;
@@ -358,6 +384,24 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
+      // A finished agent can be cleared without answering it; its next turn brings it back.
+      const clear = div()
+        .id(`clear-${a.address}`)
+        .flex_none()
+        .p(2)
+        .rounded(4)
+        .text_color(t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Clear")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.cleared[a.address] = true;
+          this.saveCleared();
+          this.hovered = null;
+          cx.notify();
+        })
+        .child(svg("mods/workspace-chrome/check.svg").size(13));
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
@@ -390,6 +434,7 @@ export default class Agents extends View {
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
+        .when(this.hovered === a.address && a.status === "done", el => el.child(clear))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
